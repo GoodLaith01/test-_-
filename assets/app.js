@@ -1,9 +1,11 @@
 import { LANGUAGES, RTL, byCode, guessFromScript } from './languages.js';
+import { proTranslate, forgetKey } from './pro.js';
 
 const $ = (sel) => document.querySelector(sel);
 const els = {
   drop: $('#drop'), file: $('#file'), url: $('#url'), loadUrl: $('#load-url'),
   src: $('#src'), tgt: $('#tgt'), size: $('#size'), start: $('#start'),
+  proBox: $('#pro-box'), apiKey: $('#api-key'), style: $('#style'),
   progressCard: $('#progress-card'), barFill: $('#bar-fill'), status: $('#status'),
   playerCard: $('#player-card'), video: $('#video'), lines: $('#lines'), wipe: $('#wipe'),
 };
@@ -18,11 +20,22 @@ let busy = false;
 let worker = null;
 
 // ---------- setup ----------
+// The viewer's own language (from the browser) is the default target.
+const userLang = (navigator.languages || [navigator.language || 'ar'])
+  .map((l) => String(l).toLowerCase().split('-')[0])
+  .map((c) => (c === 'nb' || c === 'nn' ? 'no' : c === 'fil' ? 'tl' : c))
+  .find((c) => byCode(c)) || 'ar';
+
 for (const l of LANGUAGES) {
   els.src.append(new Option(l.name, l.code));
-  els.tgt.append(new Option(l.name, l.code));
+  els.tgt.append(new Option(l.code === userLang ? `${l.name} (لغتك)` : l.name, l.code));
 }
-els.tgt.value = 'ar';
+els.tgt.value = userLang;
+
+const engine = () => document.querySelector('input[name=engine]:checked').value;
+document.querySelectorAll('input[name=engine]').forEach((r) => r.addEventListener('change', () => {
+  els.proBox.classList.toggle('hidden', engine() !== 'pro');
+}));
 
 function getWorker() {
   if (!worker) worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -89,6 +102,10 @@ els.start.addEventListener('click', run);
 
 async function run() {
   if (!media || busy) return;
+  if (engine() === 'pro' && !/^sk-ant-\S{20,}$/.test(els.apiKey.value.trim())) {
+    els.apiKey.focus();
+    return showError('للترجمة الاحترافية حط مفتاح Anthropic API حقك (يبدأ بـ sk-ant-).');
+  }
   busy = true;
   els.start.disabled = true;
   segments = [];
@@ -170,7 +187,26 @@ async function detectLanguage(text) {
 }
 
 async function translateSegments() {
-  const texts = segments.map((s) => s.text);
+  // Professional: Claude translates with the whole video as context (text only, user's own key).
+  if (engine() === 'pro') {
+    setStatus('نرسل النص فقط للترجمة الاحترافية…', 60);
+    const out = await proTranslate({
+      apiKey: els.apiKey.value.trim(),
+      texts: segments.map((s) => s.text),
+      srcName: byCode(srcLang)?.name ? `${byCode(srcLang).name} (${srcLang})` : srcLang,
+      tgtName: `${byCode(tgtLang).name} (${tgtLang})`,
+      style: els.style.value.trim().slice(0, 300),
+      onProgress: (done, total) => setStatus(`ترجمة احترافية… ${done} من ${total}`, 60 + (40 * done) / total),
+    });
+    out.forEach((t, i) => { segments[i].tr = t; });
+    return;
+  }
+
+  // On-device: translate whole sentences (not fragments) for much better quality,
+  // then spread each sentence back over the subtitle lines it came from.
+  const units = buildUnits(segments);
+  const texts = units.map((u) => u.text);
+  let translated = null;
 
   // Fast path: the browser's own on-device translator (recent Chrome), when it's ready.
   setStatus('نجهّز الترجمة…', 58);
@@ -180,22 +216,70 @@ async function translateSegments() {
       if ((await withTimeout(Translator.availability(opts))) === 'available') {
         setStatus('نترجم بمترجم المتصفح المدمج…', 60);
         const tr = await withTimeout(Translator.create(opts), 15000);
+        translated = [];
         for (let i = 0; i < texts.length; i++) {
-          segments[i].tr = await tr.translate(texts[i]);
+          translated.push(await tr.translate(texts[i]));
           setStatus(`نترجم… ${i + 1} من ${texts.length}`, 60 + (40 * (i + 1)) / texts.length);
         }
         tr.destroy?.();
-        return;
       }
     }
-  } catch { /* fall back to the model */ }
+  } catch { translated = null; /* fall back to the model */ }
 
-  setStatus('نجهّز نموذج الترجمة…', 60);
-  const res = await callWorker(
-    { type: 'translate', texts, src: byCode(srcLang).nllb, tgt: byCode(tgtLang).nllb },
-    'translated',
-  );
-  res.texts.forEach((t, i) => { segments[i].tr = t; });
+  if (!translated) {
+    setStatus('نجهّز نموذج الترجمة…', 60);
+    const res = await callWorker(
+      { type: 'translate', texts, src: byCode(srcLang).nllb, tgt: byCode(tgtLang).nllb },
+      'translated',
+    );
+    translated = res.texts;
+  }
+
+  units.forEach((u, k) => {
+    const parts = u.idx.length === 1
+      ? [translated[k]]
+      : splitByWeights(translated[k], u.idx.map((i) => segments[i].text.length));
+    u.idx.forEach((i, j) => { segments[i].tr = parts[j]; });
+  });
+}
+
+// Group consecutive subtitle lines into sentences.
+function buildUnits(segs) {
+  const units = [];
+  let cur = null;
+  segs.forEach((s, i) => {
+    if (!cur) cur = { idx: [], text: '' };
+    cur.idx.push(i);
+    cur.text += (cur.text ? ' ' : '') + s.text.trim();
+    const endsSentence = /[.!?؟。！？…]["'”’)\]]*$/.test(s.text.trim());
+    const gap = segs[i + 1] ? segs[i + 1].start - s.end : 0;
+    if (endsSentence || gap > 1.5 || cur.idx.length >= 4 || cur.text.length > 280) {
+      units.push(cur);
+      cur = null;
+    }
+  });
+  if (cur) units.push(cur);
+  return units;
+}
+
+// Split a translated sentence across n lines, proportionally to the source lines' lengths.
+function splitByWeights(text, weights) {
+  const clean = String(text || '').trim();
+  const spaced = /\s/.test(clean);
+  const tokens = spaced ? clean.split(/\s+/) : [...clean];
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  const parts = [];
+  let pos = 0;
+  let acc = 0;
+  weights.forEach((w, k) => {
+    acc += w;
+    let end = k === weights.length - 1 ? tokens.length : Math.round((tokens.length * acc) / total);
+    // Never leave a line empty when there is text left to give it.
+    if (end <= pos && pos < tokens.length) end = pos + 1;
+    parts.push(tokens.slice(pos, end).join(spaced ? ' ' : ''));
+    pos = Math.max(pos, end);
+  });
+  return parts;
 }
 
 function callWorker(msg, doneType, transfer = []) {
@@ -227,6 +311,20 @@ function callWorker(msg, doneType, transfer = []) {
 
 // ---------- player & subtitles ----------
 let tracks = {};
+let shown = 'tgt';
+let refreshTimer = null;
+
+// Rebuild the translated subtitle track shortly after the user edits a line.
+function refreshTarget() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    const old = tracks.tgt;
+    tracks.tgt = addTrack(toVtt('tr'), tgtLang, `${byCode(tgtLang).name}`);
+    URL.revokeObjectURL(old.src);
+    old.remove();
+    setShown(shown);
+  }, 400);
+}
 
 function showPlayer() {
   if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -251,13 +349,24 @@ function showPlayer() {
     t.className = 't';
     t.dir = RTL.has(tgtLang) ? 'rtl' : 'ltr';
     t.textContent = s.tr;
+    // Translated lines are editable, so the user can polish any line by hand.
+    t.contentEditable = 'plaintext-only';
+    if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true';
+    t.spellcheck = true;
+    t.title = 'اضغط لتعديل الترجمة';
+    t.addEventListener('input', () => { s.tr = t.innerText.replace(/\s+/g, ' ').trim(); refreshTarget(); });
+    t.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
     const o = document.createElement('div');
     o.className = 's';
     o.dir = RTL.has(srcLang) ? 'rtl' : 'ltr';
     o.textContent = s.text;
     body.append(t, o);
     li.append(time, body);
-    li.addEventListener('click', () => { v.currentTime = s.start; v.play(); });
+    li.addEventListener('click', (e) => {
+      if (e.target === t) { v.currentTime = s.start; return; }
+      v.currentTime = s.start;
+      v.play();
+    });
     return li;
   }));
 
@@ -276,6 +385,7 @@ function addTrack(vtt, lang, label) {
 }
 
 function setShown(which) {
+  shown = which;
   for (const [k, t] of Object.entries(tracks)) t.track.mode = k === which ? 'showing' : 'hidden';
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.show === which));
 }
@@ -332,6 +442,8 @@ els.wipe.addEventListener('click', async () => {
   els.video.querySelectorAll('track').forEach((t) => t.remove());
   els.video.load();
   media = null; segments = []; videoUrl = null;
+  els.apiKey.value = '';
+  forgetKey();
   try {
     for (const k of await caches.keys()) await caches.delete(k);
   } catch { /* ignore */ }

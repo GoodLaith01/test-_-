@@ -10,6 +10,7 @@ const ASR_MODELS = {
   tiny: 'onnx-community/whisper-tiny',
   base: 'onnx-community/whisper-base',
   small: 'onnx-community/whisper-small',
+  turbo: 'onnx-community/whisper-large-v3-turbo',
 };
 const MT_MODEL = 'Xenova/nllb-200-distilled-600M';
 
@@ -41,7 +42,9 @@ async function loadAsr(size) {
   const dev = await pickDevice();
   asr = await pipeline('automatic-speech-recognition', ASR_MODELS[size] || ASR_MODELS.base, {
     device: dev,
-    dtype: dev === 'webgpu' ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',
+    dtype: dev === 'webgpu'
+      ? { encoder_model: size === 'turbo' ? 'fp16' : 'fp32', decoder_model_merged: 'q4' }
+      : 'q8',
     progress_callback: progress('asr'),
   });
   asrKey = size;

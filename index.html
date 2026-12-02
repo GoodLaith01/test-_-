@@ -53,13 +53,36 @@
         <label>ترجم إلى
           <select id="tgt"></select>
         </label>
-        <label>الدقة
+        <label>دقة التفريغ
           <select id="size">
             <option value="tiny">سريع (خفيف)</option>
             <option value="base" selected>متوازن</option>
             <option value="small">دقة أعلى (أبطأ)</option>
+            <option value="turbo">احترافي (الأدق، يحتاج كرت شاشة قوي)</option>
           </select>
         </label>
+      </div>
+
+      <fieldset class="engines">
+        <legend>جودة الترجمة</legend>
+        <label class="engine">
+          <input type="radio" name="engine" value="local" checked>
+          <span><strong>على جهازك</strong><small>خصوصية تامة، ما يطلع أي شي من جهازك. ترجمة جيدة.</small></span>
+        </label>
+        <label class="engine">
+          <input type="radio" name="engine" value="pro">
+          <span><strong>احترافية 🔥 (Claude)</strong><small>ترجمة بشرية الطابع تفهم سياق الفيديو كامل. يرسل النص المفرّغ فقط بمفتاحك الخاص.</small></span>
+        </label>
+      </fieldset>
+
+      <div id="pro-box" class="pro-box hidden">
+        <label>مفتاح Anthropic API الخاص فيك
+          <input type="password" id="api-key" placeholder="sk-ant-…" dir="ltr" autocomplete="off" spellcheck="false">
+        </label>
+        <label>أسلوب الترجمة (اختياري)
+          <input type="text" id="style" maxlength="300" placeholder="مثلاً: لهجة خليجية، أسلوب رسمي، مصطلحات طبية…">
+        </label>
+        <p class="hint">🔒 المفتاح يبقى في ذاكرة الصفحة بس، ما ينحفظ ولا يوصلنا. الفيديو والصوت ما يطلعون من جهازك، يروح النص المكتوب فقط مباشرة من متصفحك إلى Anthropic. التكلفة تنحسب على حسابك عندهم.</p>
       </div>
 
       <button class="btn primary" id="start" type="button" disabled>ابدأ الترجمة</button>
@@ -96,7 +119,7 @@
     <section class="privacy" id="privacy">
       <h2>ليش الموقع خاص وآمن؟</h2>
       <div class="grid">
-        <div><h3>الفيديو ما ينرفع</h3><p>الصوت يُستخرج ويُترجم داخل متصفحك. ما في خادم يستقبل ملفاتك أصلاً.</p></div>
+        <div><h3>الفيديو ما ينرفع</h3><p>الصوت يُستخرج ويُترجم داخل متصفحك. ما في خادم يستقبل ملفاتك أصلاً. وإذا اخترت الترجمة الاحترافية، يطلع النص المكتوب بس، بمفتاحك أنت.</p></div>
         <div><h3>بدون هوية</h3><p>لا تسجيل، لا بريد، لا رقم جوال. ما في طريقة نعرف فيها مين ترجم وش.</p></div>
         <div><h3>بدون تتبّع</h3><p>لا كوكيز، لا تحليلات، لا إعلانات. سياسة أمان صارمة تمنع أي سكربت خارجي غير المكتبة المعروفة.</p></div>
         <div><h3>تقدر تتحقق بنفسك</h3><p>افتح أدوات المطوّر وراقب الشبكة: بتشوف تنزيل النماذج العامة فقط، وما في أي إرسال لبياناتك.</p></div>
