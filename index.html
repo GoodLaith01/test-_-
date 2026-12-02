@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' https: blob: data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>ترجمان الفيديو</title>
+  <meta name="description" content="ترجمة أي فيديو لأي لغة مباشرة في متصفحك، بدون تسجيل وبدون رفع الفيديو لأي خادم.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 11h14M9 16h9M9 21h11' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <span>ترجمان الفيديو</span>
+      </div>
+      <span class="badge" title="كل المعالجة تتم داخل متصفحك">🔒 بدون حساب • بدون رفع • بدون تتبّع</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>ترجم أي فيديو لأي لغة، وكل شي يصير على جهازك</h1>
+      <p>الفيديو ما يطلع من جهازك أبداً. ما في تسجيل دخول، ولا بريد، ولا كوكيز، ولا سجلات. الذكاء الاصطناعي يشتغل داخل المتصفح نفسه.</p>
+    </section>
+
+    <section class="card" id="input-card">
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="اختر ملف فيديو">
+        <input type="file" id="file" accept="video/*,audio/*" hidden>
+        <div class="drop-icon" aria-hidden="true">⬆</div>
+        <strong>اسحب الفيديو هنا أو اضغط للاختيار</strong>
+        <span class="muted">MP4، WebM، MOV، MP3… الملف يبقى على جهازك</span>
+      </div>
+
+      <div class="or"><span>أو</span></div>
+
+      <div class="url-row">
+        <input type="url" id="url" placeholder="رابط مباشر لملف فيديو (ينتهي بـ ‎.mp4 أو ‎.webm)" dir="ltr" autocomplete="off" spellcheck="false">
+        <button class="btn ghost" id="load-url" type="button">تحميل</button>
+      </div>
+      <p class="hint">روابط يوتيوب وتيك توك وأمثالها ما تسمح للمتصفح يقرأ الفيديو مباشرة. نزّل الفيديو أول وبعدين اسحبه هنا.</p>
+
+      <div class="options">
+        <label>لغة الفيديو
+          <select id="src"><option value="auto">اكتشاف تلقائي</option></select>
+        </label>
+        <label>ترجم إلى
+          <select id="tgt"></select>
+        </label>
+        <label>الدقة
+          <select id="size">
+            <option value="tiny">سريع (خفيف)</option>
+            <option value="base" selected>متوازن</option>
+            <option value="small">دقة أعلى (أبطأ)</option>
+          </select>
+        </label>
+      </div>
+
+      <button class="btn primary" id="start" type="button" disabled>ابدأ الترجمة</button>
+    </section>
+
+    <section class="card hidden" id="progress-card" aria-live="polite">
+      <div class="steps">
+        <div class="step" data-step="audio">١. استخراج الصوت</div>
+        <div class="step" data-step="asr">٢. تفريغ الكلام</div>
+        <div class="step" data-step="mt">٣. الترجمة</div>
+      </div>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="status" class="muted">جاري التجهيز…</p>
+      <p class="hint">أول مرة بس يتم تنزيل نماذج الذكاء الاصطناعي (تقريباً ١٥٠–٩٠٠ ميجا) وبعدها تنحفظ في المتصفح وتشتغل حتى بدون إنترنت.</p>
+    </section>
+
+    <section class="card hidden" id="player-card">
+      <video id="video" controls playsinline></video>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="الترجمة المعروضة">
+          <button type="button" data-show="tgt" class="on">المترجمة</button>
+          <button type="button" data-show="src">الأصلية</button>
+          <button type="button" data-show="off">إخفاء</button>
+        </div>
+        <div class="downloads">
+          <button class="btn ghost" type="button" data-dl="tgt-srt">تنزيل SRT</button>
+          <button class="btn ghost" type="button" data-dl="tgt-vtt">تنزيل VTT</button>
+          <button class="btn ghost" type="button" data-dl="src-srt">النص الأصلي</button>
+        </div>
+      </div>
+      <ol id="lines" class="lines"></ol>
+    </section>
+
+    <section class="privacy" id="privacy">
+      <h2>ليش الموقع خاص وآمن؟</h2>
+      <div class="grid">
+        <div><h3>الفيديو ما ينرفع</h3><p>الصوت يُستخرج ويُترجم داخل متصفحك. ما في خادم يستقبل ملفاتك أصلاً.</p></div>
+        <div><h3>بدون هوية</h3><p>لا تسجيل، لا بريد، لا رقم جوال. ما في طريقة نعرف فيها مين ترجم وش.</p></div>
+        <div><h3>بدون تتبّع</h3><p>لا كوكيز، لا تحليلات، لا إعلانات. سياسة أمان صارمة تمنع أي سكربت خارجي غير المكتبة المعروفة.</p></div>
+        <div><h3>تقدر تتحقق بنفسك</h3><p>افتح أدوات المطوّر وراقب الشبكة: بتشوف تنزيل النماذج العامة فقط، وما في أي إرسال لبياناتك.</p></div>
+      </div>
+      <button class="btn ghost" id="wipe" type="button">امسح كل شي من الجهاز (النماذج والجلسة)</button>
+    </section>
+  </main>
+
+  <footer class="wrap foot muted">مفتوح المصدر • يعمل بالكامل في المتصفح • Whisper + NLLB</footer>
+
+  <script type="module" src="assets/app.js"></script>
+</body>
+</html>
