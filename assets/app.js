@@ -130,7 +130,9 @@ async function run() {
     if (!asrSegments.segments.length) throw new Error('ما لقينا كلام واضح في الفيديو.');
     segments = asrSegments.segments.map((s) => ({ ...s, tr: '' }));
 
-    srcLang = chosen === 'auto' ? await detectLanguage(segments.map((s) => s.text).join(' ')) : chosen;
+    srcLang = chosen !== 'auto'
+      ? chosen
+      : (byCode(asrSegments.language) ? asrSegments.language : await detectLanguage(segments.map((s) => s.text).join(' ')));
 
     setStep('mt');
     if (srcLang === tgtLang) {
@@ -292,6 +294,7 @@ function callWorker(msg, doneType, transfer = []) {
         const what = data.stage === 'asr' ? 'نموذج التفريغ' : 'نموذج الترجمة';
         setStatus(`ننزّل ${what} (مرة وحدة بس): ${mb} ميجا • ${pct}%`, data.stage === 'asr' ? 10 + pct * 0.15 : 60 + pct * 0.15);
       } else if (data.type === 'status') {
+        if (data.text === 'detect') setStatus('نتعرّف على لغة الفيديو…', 27);
         if (data.text === 'asr-run') setStatus(`نفرّغ الكلام… (${data.device === 'webgpu' ? 'باستخدام كرت الشاشة' : 'باستخدام المعالج'}، ممكن ياخذ شوي)`, 30);
         if (data.text === 'mt-run') setStatus('نترجم…', 75);
       } else if (data.type === 'mt-progress') {
